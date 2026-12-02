@@ -1,0 +1,621 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Chương trình mã hóa tổng hợp</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}" />
+</head>
+<body>
+  <!-- Thanh menu trên cùng giống menubar Tkinter -->
+  <nav class="menubar" aria-label="Menu chính">
+    <div class="menu-item" data-menu="file">
+      <button type="button" class="menu-trigger">Tệp</button>
+      <div class="menu-dropdown">
+        <button type="button" id="menu-go-home">
+          <span>Về menu chính</span>
+          <kbd>Ctrl+M</kbd>
+        </button>
+      </div>
+    </div>
+
+    <div class="menu-item" data-menu="systems">
+      <button type="button" class="menu-trigger">Hệ mật mã</button>
+      <div class="menu-dropdown">
+        {% for key, icon, name, desc, group in systems %}
+        <button type="button" class="menu-sys-btn" data-sys="{{ key }}">
+          <span>{{ name }}</span>
+          <kbd>Ctrl+{{ loop.index }}</kbd>
+        </button>
+        {% endfor %}
+      </div>
+    </div>
+
+    <div class="menu-item" data-menu="help">
+      <button type="button" class="menu-trigger">Trợ giúp</button>
+      <div class="menu-dropdown">
+        <button type="button" id="menu-open-help">
+          <span>Hướng dẫn sử dụng</span>
+        </button>
+      </div>
+    </div>
+  </nav>
+
+  <!-- ==================== 1. MENU CHÍNH ==================== -->
+  <main id="view-menu" class="view active">
+    <div class="menu-wrap">
+      <h1 class="menu-title">🔐 Chương trình mã hóa tổng hợp</h1>
+      <p class="menu-subtitle">
+        Chọn hệ mã hóa bạn muốn thực hiện. Mọi hệ đều hỗ trợ nhập văn bản hoặc mở file .txt,
+        xem chi tiết từng bước và báo lỗi bằng tiếng Việt.
+      </p>
+
+      <div class="menu-groups">
+        {% set ns = namespace(last_group=None, idx=0) %}
+        {% for key, icon, name, desc, group in systems %}
+          {% set ns.idx = ns.idx + 1 %}
+          {% if group != ns.last_group %}
+            {% if ns.last_group is not none %}
+              </div>
+            {% endif %}
+            {% set accent = group_colors.get(group, '#2563EB') %}
+            <div class="group-bar">
+              <span class="group-bar-strip" style="background: {{ accent }};"></span>
+              <span class="group-bar-title">{{ group.upper() }}</span>
+            </div>
+            <div class="card-grid">
+            {% set ns.last_group = group %}
+          {% endif %}
+          {% set accent = group_colors.get(group, '#2563EB') %}
+          <button type="button" class="menu-card" data-sys="{{ key }}" style="--card-accent: {{ accent }};">
+            <span class="menu-card-strip"></span>
+            <div class="menu-card-body">
+              <div class="menu-card-row">
+                <span class="menu-card-icon">{{ icon }}</span>
+                <span class="menu-card-name">{{ name }}</span>
+                <span class="menu-card-sc">Ctrl+{{ ns.idx }}</span>
+              </div>
+              <p class="menu-card-desc">{{ desc }}</p>
+            </div>
+          </button>
+        {% endfor %}
+        {% if ns.last_group is not none %}
+          </div>
+        {% endif %}
+      </div>
+
+      <div class="menu-bottom">
+        <button type="button" class="btn btn-light" id="btn-menu-help">Hướng dẫn sử dụng</button>
+      </div>
+    </div>
+  </main>
+
+  <!-- ==================== 2. TRANG MÃ HÓA CHUNG (7 HỆ) ==================== -->
+  <section id="view-cipher" class="view page-shell">
+    <header class="page-head">
+      <div class="page-head-inner">
+        <div class="page-head-left">
+          <div class="page-title-row">
+            <span class="accent-vbar"></span>
+            <h2 id="cipher-title" class="page-title"></h2>
+          </div>
+          <p id="cipher-subtitle" class="page-subtitle"></p>
+        </div>
+        <button type="button" class="btn btn-light btn-small btn-back-menu">← Về menu</button>
+      </div>
+    </header>
+
+    <div class="page-body">
+      <!-- Khung Cài đặt -->
+      <div class="card card-accent-primary">
+        <div class="card-top-strip bg-primary"></div>
+        <div class="card-header">
+          <span class="card-header-bar bg-primary"></span>
+          <span class="card-header-title">Cài đặt</span>
+        </div>
+        <div class="card-body">
+          <div class="mode-bar">
+            <div class="segmented" id="cipher-mode">
+              <button type="button" class="seg-btn active" data-mode="enc">🔒  Mã hóa</button>
+              <button type="button" class="seg-btn" data-mode="dec">🔓  Giải mã</button>
+            </div>
+            <div class="hint-badge" id="cipher-hint"></div>
+          </div>
+
+          <!-- Cài đặt riêng từng hệ -->
+          <div id="settings-caesar" class="settings-pane">
+            <div class="inline-row">
+              <label for="caesar-key" class="lbl-bold">Khóa k:</label>
+              <input id="caesar-key" type="text" class="input input-sm" value="3" />
+              <span class="lbl-muted-sm">(số nguyên; được quy về 0–25)</span>
+            </div>
+            <div class="alpha-box" id="caesar-alpha"></div>
+          </div>
+
+          <div id="settings-hill" class="settings-pane">
+            <div class="inline-row wrap-gap">
+              <div class="inline-row">
+                <label for="hill-size" class="lbl-bold">Cỡ ma trận n (2-{{ hill_max_n }}):</label>
+                <input id="hill-size" type="number" min="2" max="{{ hill_max_n }}" value="2" class="input input-num" />
+              </div>
+              <label class="check-label">
+                <input id="hill-keep" type="checkbox" checked />
+                <span>Giữ nguyên ký tự không phải chữ cái</span>
+              </label>
+            </div>
+            <div class="hill-grid-layout">
+              <div class="hill-left">
+                <div class="lbl-bold mb-4">Ma trận khóa K</div>
+                <div class="hill-matrix-scroll">
+                  <div id="hill-matrix" class="hill-matrix"></div>
+                </div>
+                <div class="inline-row mt-8 wrap-gap">
+                  <label for="hill-word" class="lbl-small">Hoặc khóa bằng chữ:</label>
+                  <input id="hill-word" type="text" class="input input-md" placeholder="VD: GYBNQKURP" />
+                  <button type="button" id="hill-apply-word" class="btn btn-light btn-small">Áp dụng</button>
+                </div>
+                <div class="inline-row mt-6">
+                  <button type="button" id="hill-random" class="btn btn-light btn-small">🎲 Khóa ngẫu nhiên</button>
+                  <button type="button" id="hill-check" class="btn btn-light btn-small">🔍 Kiểm tra khóa</button>
+                </div>
+              </div>
+              <div class="hill-right">
+                <div class="lbl-bold mb-4">Định thức và ma trận nghịch đảo</div>
+                <pre id="hill-key-info" class="hill-key-info"></pre>
+              </div>
+            </div>
+          </div>
+
+          <div id="settings-vigenere" class="settings-pane">
+            <div class="inline-row wrap-gap">
+              <label for="vig-key" class="lbl-bold">Từ khóa:</label>
+              <input id="vig-key" type="text" class="input input-md" value="CIPHER" />
+              <span id="vig-key-hint" class="lbl-small"></span>
+            </div>
+            <div class="stack-checks">
+              <label class="check-label">
+                <input id="vig-keep" type="checkbox" checked />
+                <span>Giữ nguyên chữ hoa/thường, khoảng trắng, dấu câu</span>
+              </label>
+              <label class="check-label">
+                <input id="vig-acc" type="checkbox" checked />
+                <span>Bỏ dấu tiếng Việt trước khi mã hóa</span>
+              </label>
+            </div>
+          </div>
+
+          <div id="settings-playfair" class="settings-pane">
+            <div class="playfair-layout">
+              <div class="playfair-left">
+                <div class="inline-row wrap-gap">
+                  <label for="pf-key" class="lbl-bold">Từ khóa:</label>
+                  <input id="pf-key" type="text" class="input input-md" value="MONARCHY" />
+                  <label for="pf-filler" class="lbl-muted-sm">Ký tự chèn:</label>
+                  <select id="pf-filler" class="select select-sm">
+                    {% for ch in playfair_alphabet %}
+                    <option value="{{ ch }}" {% if ch == 'X' %}selected{% endif %}>{{ ch }}</option>
+                    {% endfor %}
+                  </select>
+                </div>
+                <div id="pf-key-hint" class="lbl-small mt-6"></div>
+                <label class="check-label mt-6">
+                  <input id="pf-strip" type="checkbox" checked />
+                  <span>Khi giải mã: tự gỡ ký tự chèn thêm</span>
+                </label>
+                <p class="lbl-muted-sm mt-4">
+                  Tự bỏ dấu tiếng Việt; chỉ giữ các chữ cái A–Z. Ký tự chèn dùng khi hai chữ
+                  trong cặp giống nhau hoặc khi lẻ chữ.
+                </p>
+              </div>
+              <div class="playfair-right">
+                <div class="lbl-muted-sm mb-4">Ma trận 5×5 (ô xanh = chữ thuộc từ khóa)</div>
+                <div id="pf-matrix" class="pf-matrix"></div>
+              </div>
+            </div>
+          </div>
+
+          <div id="settings-columnar" class="settings-pane">
+            <div class="inline-row wrap-gap">
+              <label for="col-key" class="lbl-bold">Khóa K (dãy số cách nhau bởi dấu phẩy):</label>
+              <input id="col-key" type="text" class="input input-lg" value="3, 6, 2, 1, 5, 4" />
+              <span id="col-key-hint" class="lbl-small"></span>
+            </div>
+          </div>
+
+          <div id="settings-des" class="settings-pane">
+            <div class="des-grid">
+              <div>
+                <label for="des-key-fmt" class="lbl-muted-sm block-lbl">Định dạng khóa</label>
+                <select id="des-key-fmt" class="select w-full">
+                  <option value="hex" selected>Hex – 16 ký tự (64 bit)</option>
+                  <option value="text">Văn bản – 8 ký tự ASCII</option>
+                </select>
+              </div>
+              <div>
+                <label for="des-key" class="lbl-muted-sm block-lbl">Khóa K</label>
+                <input id="des-key" type="text" class="input w-full" value="" />
+              </div>
+              <div>
+                <label for="des-data-fmt" class="lbl-muted-sm block-lbl">Định dạng dữ liệu</label>
+                <select id="des-data-fmt" class="select w-full">
+                  <option value="text" selected>Văn bản UTF-8 (đệm PKCS#7)</option>
+                  <option value="hex">Hex – khối 64 bit (không đệm)</option>
+                </select>
+              </div>
+            </div>
+            <div class="des-subrow">
+              <div class="inline-row">
+                <span id="des-key-hint" class="lbl-small">Chưa nhập khóa</span>
+                <button type="button" id="des-random-key" class="link-btn">🎲 Sinh khóa ngẫu nhiên</button>
+              </div>
+              <label class="check-label">
+                <input id="des-trace" type="checkbox" checked />
+                <span>Ghi chi tiết 16 vòng (cho khối đầu tiên)</span>
+              </label>
+            </div>
+          </div>
+
+          <div id="settings-rsa" class="settings-pane">
+            <div class="rsa-inputs">
+              <div class="field-col">
+                <label for="rsa-p" class="lbl-muted-sm">Số nguyên tố p:</label>
+                <input id="rsa-p" type="text" class="input input-sm-wide" value="61" />
+              </div>
+              <div class="field-col">
+                <label for="rsa-q" class="lbl-muted-sm">Số nguyên tố q:</label>
+                <input id="rsa-q" type="text" class="input input-sm-wide" value="53" />
+              </div>
+              <div class="field-col">
+                <label for="rsa-e" class="lbl-muted-sm">Khóa công khai e:</label>
+                <input id="rsa-e" type="text" class="input input-sm-wide" value="17" />
+              </div>
+            </div>
+            <pre id="rsa-key-info" class="rsa-key-info"></pre>
+          </div>
+        </div>
+      </div>
+
+      <!-- Thanh nút hành động -->
+      <div class="action-bar">
+        <div class="action-left">
+          <button type="button" id="btn-run" class="btn btn-primary btn-big">▶  THỰC HIỆN</button>
+          <button type="button" id="btn-sample" class="btn btn-dark">✨ Ví dụ mẫu</button>
+          <button type="button" id="btn-caesar-brute" class="btn btn-light hidden">🔎 Thử mọi khóa</button>
+        </div>
+        <div class="action-right">
+          <button type="button" id="btn-swap" class="btn btn-light">⇅ Dùng kết quả làm đầu vào</button>
+          <button type="button" id="btn-clear" class="btn btn-light">🗑 Xóa tất cả</button>
+        </div>
+      </div>
+
+      <!-- Tabs Nhập/Xuất & Chi tiết thuật toán -->
+      <div class="tabs-bar">
+        <button type="button" class="tab-btn active" data-tab="io">✍  Nhập / Xuất</button>
+        <button type="button" class="tab-btn" data-tab="detail">🔬  Chi tiết thuật toán</button>
+      </div>
+
+      <div id="tab-io" class="tab-pane active">
+        <div class="card io-card">
+          <div class="io-grid">
+            <div class="io-col">
+              <div class="io-col-head">
+                <span id="lbl-in" class="lbl-navy-bold">Bản rõ (đầu vào)</span>
+                <div class="io-col-btns">
+                  <button type="button" id="btn-open-in" class="btn btn-dark btn-small">📂 Mở file…</button>
+                  <button type="button" id="btn-clear-in" class="btn btn-light btn-small">Xóa</button>
+                </div>
+              </div>
+              <textarea id="txt-in" class="textarea" rows="9" placeholder="Nhập văn bản tại đây hoặc bấm 'Mở file…'"></textarea>
+            </div>
+            <div class="io-col">
+              <div class="io-col-head">
+                <span id="lbl-out" class="lbl-accent-bold">Bản mã (kết quả)</span>
+                <div class="io-col-btns">
+                  <button type="button" id="btn-copy-out" class="btn btn-light btn-small">📄 Sao chép</button>
+                  <button type="button" id="btn-save-out" class="btn btn-dark btn-small">💾 Lưu file…</button>
+                </div>
+              </div>
+              <textarea id="txt-out" class="textarea textarea-ro" rows="9" readonly></textarea>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div id="tab-detail" class="tab-pane">
+        <div class="card io-card">
+          <div id="detail-box" class="detail-box"></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="log-wrap">
+      <div class="lbl-muted-sm mb-2">Thông báo</div>
+      <div id="cipher-log" class="log-box"></div>
+    </div>
+  </section>
+
+  <!-- ==================== 3. TRANG CHỮ KÝ SỐ RSA ==================== -->
+  <section id="view-rsasign" class="view page-shell">
+    <header class="page-head">
+      <div class="page-head-inner">
+        <div class="page-head-left">
+          <div class="page-title-row">
+            <span class="accent-vbar"></span>
+            <h2 class="page-title">✍ Chữ ký số RSA + SHA-256</h2>
+          </div>
+          <p class="page-subtitle">
+            Tạo cặp khóa → ký: S = H(M)^d mod n → xác minh: S^e mod n so với H(M) mod n.
+            Đây là RSA 'sách giáo khoa' trên giá trị băm, KHÔNG phải RSA-PSS dùng trong thực tế.
+          </p>
+        </div>
+        <button type="button" class="btn btn-light btn-small btn-back-menu">← Về menu</button>
+      </div>
+    </header>
+
+    <div class="page-body">
+      <div class="rsasign-grid">
+        <!-- Cột 1: Tạo cặp khóa -->
+        <div class="card">
+          <div class="card-top-strip bg-primary"></div>
+          <div class="card-header">
+            <span class="card-header-bar bg-primary"></span>
+            <span class="card-header-title">1. Tạo cặp khóa</span>
+          </div>
+          <div class="card-body">
+            <label for="sig-p" class="field-lbl">Số nguyên tố bí mật p =</label>
+            <input id="sig-p" type="text" class="input w-full" />
+            <label for="sig-q" class="field-lbl">Số nguyên tố bí mật q =</label>
+            <input id="sig-q" type="text" class="input w-full" />
+            <div class="inline-row mt-8">
+              <button type="button" id="sig-random" class="btn btn-light btn-small">🎲 Ngẫu nhiên</button>
+              <button type="button" id="sig-calc" class="btn btn-primary btn-small">Tính toán</button>
+            </div>
+            <hr class="sep" />
+            <label class="field-lbl">Modulus n =</label>
+            <input id="sig-n" type="text" class="input input-ro w-full" readonly />
+            <label class="field-lbl">φ(n) =</label>
+            <input id="sig-phi" type="text" class="input input-ro w-full" readonly />
+            <label class="field-lbl">Số mũ công khai e =</label>
+            <input id="sig-e" type="text" class="input input-ro w-full" readonly />
+            <label class="field-lbl">Số mũ bí mật d =</label>
+            <input id="sig-d" type="text" class="input input-ro w-full" readonly />
+            <label class="field-lbl">Khóa public (n, e) =</label>
+            <input id="sig-pub" type="text" class="input input-ro w-full" readonly />
+            <label class="field-lbl">Khóa private (n, d) =</label>
+            <input id="sig-priv" type="text" class="input input-ro w-full" readonly />
+            <p class="lbl-muted-sm mt-8">p, q phải là số nguyên tố khác nhau. e được chọn tự động.</p>
+          </div>
+        </div>
+
+        <!-- Cột 2: Ký số -->
+        <div class="card">
+          <div class="card-top-strip bg-accent"></div>
+          <div class="card-header">
+            <span class="card-header-bar bg-accent"></span>
+            <span class="card-header-title">2. Ký số văn bản</span>
+          </div>
+          <div class="card-body col-flex">
+            <div class="io-col-head">
+              <span class="lbl-bold">Dữ liệu gốc:</span>
+              <button type="button" id="sig-open-sign" class="btn btn-dark btn-small">📂 Tải file</button>
+            </div>
+            <textarea id="sig-sign-text" class="textarea mt-4" rows="6"></textarea>
+            <div class="right-row mt-6">
+              <button type="button" id="sig-btn-sign" class="btn btn-success">KÝ SỐ</button>
+            </div>
+            <label class="field-lbl">Kết quả băm (SHA-256)</label>
+            <input id="sig-sign-hash" type="text" class="input input-ro w-full" readonly />
+            <label class="field-lbl">Chữ ký số</label>
+            <input id="sig-signature" type="text" class="input input-ro w-full" readonly />
+            <div class="right-row mt-6">
+              <button type="button" id="sig-copy" class="btn btn-light btn-small">📄 Copy chữ ký</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Cột 3: Xác minh -->
+        <div class="card">
+          <div class="card-top-strip bg-success"></div>
+          <div class="card-header">
+            <span class="card-header-bar bg-success"></span>
+            <span class="card-header-title">3. Xác minh chữ ký</span>
+          </div>
+          <div class="card-body col-flex">
+            <div class="io-col-head">
+              <span class="lbl-bold">Dữ liệu cần xác minh:</span>
+              <button type="button" id="sig-open-verify" class="btn btn-dark btn-small">📂 Tải file</button>
+            </div>
+            <textarea id="sig-verify-text" class="textarea mt-4" rows="6"></textarea>
+            <div class="right-row mt-6">
+              <button type="button" id="sig-btn-hash" class="btn btn-light btn-small">BĂM</button>
+            </div>
+            <label class="field-lbl">Kết quả băm (SHA-256)</label>
+            <input id="sig-verify-hash" type="text" class="input input-ro w-full" readonly />
+            <label class="field-lbl">Chữ ký số</label>
+            <input id="sig-verify-sig" type="text" class="input w-full" />
+            <div class="right-row mt-6 gap-6">
+              <button type="button" id="sig-paste" class="btn btn-light btn-small">Dán chữ ký vừa tạo</button>
+              <button type="button" id="sig-btn-verify" class="btn btn-primary btn-small">XÁC MINH</button>
+            </div>
+            <label class="field-lbl">Giá trị S^e mod n sau khi kiểm tra</label>
+            <input id="sig-recovered" type="text" class="input input-ro w-full" readonly />
+          </div>
+        </div>
+      </div>
+
+      <div class="right-row mt-8">
+        <button type="button" id="sig-reset" class="btn btn-light btn-small">⟲ Làm mới tất cả</button>
+      </div>
+    </div>
+
+    <div class="log-wrap">
+      <div class="lbl-muted-sm mb-2">Thông báo</div>
+      <div id="sig-log" class="log-box"></div>
+    </div>
+  </section>
+
+  <!-- ==================== 4. TRANG DIFFIE-HELLMAN ==================== -->
+  <section id="view-dh" class="view page-shell">
+    <header class="page-head">
+      <div class="page-head-inner">
+        <div class="page-head-left">
+          <div class="page-title-row">
+            <span class="accent-vbar"></span>
+            <h2 class="page-title">🤝 Trao đổi khóa Diffie-Hellman</h2>
+          </div>
+          <p class="page-subtitle">
+            Bước 1: hai bên tạo khóa bí mật chung K. Bước 2: dùng K để mã hóa và giải mã thông điệp (mã dòng SHA-256 minh họa).
+          </p>
+        </div>
+        <button type="button" class="btn btn-light btn-small btn-back-menu">← Về menu</button>
+      </div>
+    </header>
+
+    <div class="page-body">
+      <div class="tabs-bar">
+        <button type="button" class="tab-btn active" data-dh-tab="1">1. Trao đổi khóa</button>
+        <button type="button" class="tab-btn" data-dh-tab="2">2. Mã hóa thông điệp bằng K</button>
+      </div>
+
+      <div id="dh-tab-1" class="tab-pane active">
+        <div class="card mb-8">
+          <div class="card-top-strip bg-primary"></div>
+          <div class="card-header">
+            <span class="card-header-bar bg-primary"></span>
+            <span class="card-header-title">Tham số</span>
+          </div>
+          <div class="card-body">
+            <div class="dh-params-grid">
+              <div>
+                <label for="dh-q" class="lbl-bold">q (số nguyên tố)</label>
+                <input id="dh-q" type="text" class="input w-full mt-4" value="353" />
+                <div class="lbl-muted-sm mt-2">Ví dụ: 353</div>
+              </div>
+              <div>
+                <label for="dh-a" class="lbl-bold">α (căn nguyên thủy của q)</label>
+                <input id="dh-a" type="text" class="input w-full mt-4" value="3" />
+                <div class="lbl-muted-sm mt-2">Điều kiện: 1 &lt; α &lt; q</div>
+              </div>
+              <div>
+                <label for="dh-xa" class="lbl-bold">Khóa riêng X_A của Alice</label>
+                <input id="dh-xa" type="text" class="input w-full mt-4" value="97" />
+                <div class="lbl-muted-sm mt-2">Điều kiện: 1 &lt; X_A &lt; q</div>
+              </div>
+              <div>
+                <label for="dh-xb" class="lbl-bold">Khóa riêng X_B của Bob</label>
+                <input id="dh-xb" type="text" class="input w-full mt-4" value="233" />
+                <div class="lbl-muted-sm mt-2">Điều kiện: 1 &lt; X_B &lt; q</div>
+              </div>
+            </div>
+            <div class="inline-row wrap-gap mt-10">
+              <button type="button" id="dh-compute" class="btn btn-primary btn-big">Tính trao đổi khóa</button>
+              <button type="button" id="dh-sample" class="btn btn-light">Ví dụ mẫu</button>
+              <button type="button" id="dh-random" class="btn btn-light">Sinh ngẫu nhiên</button>
+              <button type="button" id="dh-open-params" class="btn btn-light">Mở file tham số...</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-top-strip bg-accent"></div>
+          <div class="card-header">
+            <span class="card-header-bar bg-accent"></span>
+            <span class="card-header-title">Kết quả</span>
+          </div>
+          <div class="card-body">
+            <div class="dh-tiles">
+              <div class="dh-tile">
+                <div class="lbl-muted-sm">Y_A (Alice gửi Bob)</div>
+                <div id="dh-tile-ya" class="dh-tile-val">—</div>
+              </div>
+              <div class="dh-tile">
+                <div class="lbl-muted-sm">Y_B (Bob gửi Alice)</div>
+                <div id="dh-tile-yb" class="dh-tile-val">—</div>
+              </div>
+              <div class="dh-tile">
+                <div class="lbl-muted-sm">K của Alice</div>
+                <div id="dh-tile-ka" class="dh-tile-val">—</div>
+              </div>
+              <div class="dh-tile">
+                <div class="lbl-muted-sm">K của Bob</div>
+                <div id="dh-tile-kb" class="dh-tile-val">—</div>
+              </div>
+            </div>
+            <div id="dh-verdict" class="dh-verdict muted">Chưa tính. Nhập tham số rồi bấm 'Tính trao đổi khóa'.</div>
+            <textarea id="dh-result" class="textarea textarea-ro mono" rows="6" readonly></textarea>
+          </div>
+        </div>
+      </div>
+
+      <div id="dh-tab-2" class="tab-pane">
+        <div id="dh-k-info" class="dh-k-info"></div>
+        <div class="card">
+          <div class="io-grid">
+            <div class="io-col">
+              <div class="io-col-head">
+                <span class="lbl-bold">Đầu vào (thông điệp hoặc bản mã hex)</span>
+                <div class="io-col-btns">
+                  <button type="button" id="dh-open-in" class="btn btn-dark btn-small">Mở file...</button>
+                  <button type="button" id="dh-clear-in" class="btn btn-light btn-small">Xóa</button>
+                </div>
+              </div>
+              <textarea id="dh-msg-in" class="textarea" rows="8">Xin chào Bob, đây là thông điệp bí mật!</textarea>
+            </div>
+            <div class="io-col">
+              <div class="io-col-head">
+                <span class="lbl-bold">Đầu ra</span>
+                <div class="io-col-btns">
+                  <button type="button" id="dh-copy-out" class="btn btn-light btn-small">Sao chép</button>
+                  <button type="button" id="dh-save-out" class="btn btn-dark btn-small">Lưu file...</button>
+                </div>
+              </div>
+              <textarea id="dh-msg-out" class="textarea textarea-ro" rows="8" readonly></textarea>
+            </div>
+          </div>
+          <p class="lbl-muted-sm mt-8">
+            Mã hóa: Alice dùng K_A, kết quả là chuỗi hex. Giải mã: Bob dùng K_B để khôi phục thông điệp.
+          </p>
+        </div>
+        <div class="action-bar mt-8">
+          <div class="action-left">
+            <button type="button" id="dh-encrypt" class="btn btn-primary btn-big">Mã hóa (Alice)</button>
+            <button type="button" id="dh-decrypt" class="btn btn-success btn-big">Giải mã (Bob)</button>
+          </div>
+          <div class="action-right">
+            <button type="button" id="dh-swap" class="btn btn-light">Dùng kết quả làm đầu vào</button>
+            <button type="button" id="dh-clear-both" class="btn btn-light">Xóa</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="log-wrap">
+      <div class="lbl-muted-sm mb-2">Thông báo</div>
+      <div id="dh-log" class="log-box"></div>
+    </div>
+  </section>
+
+  <!-- Input file ẩn dùng chung -->
+  <input id="hidden-file-input" type="file" accept=".txt,text/plain,*/*" class="hidden" />
+
+  <!-- Modal chung (Hộp thoại thông báo / xác nhận / Hướng dẫn / Vét cạn Caesar) -->
+  <div id="modal-backdrop" class="modal-backdrop hidden" role="dialog" aria-modal="true">
+    <div class="modal-dialog" id="modal-dialog">
+      <div class="modal-head">
+        <span id="modal-title" class="modal-title"></span>
+        <button type="button" id="modal-close-x" class="modal-x" aria-label="Đóng">✕</button>
+      </div>
+      <div id="modal-body" class="modal-body"></div>
+      <div id="modal-foot" class="modal-foot"></div>
+    </div>
+  </div>
+
+  <script>
+    window.APP_META = {
+      systems: {{ systems | tojson }},
+      hillMaxN: {{ hill_max_n | tojson }}
+    };
+  </script>
+  <script src="{{ url_for('static', filename='app.js') }}"></script>
+</body>
+</html>
